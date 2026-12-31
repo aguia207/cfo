@@ -437,7 +437,9 @@
   function blocoAlternativa(q, k) {
     var letra = LETRAS.charAt(k), dada = respostas[q.id];
     var a = el("div", "alt" + ((dada || escolha) === letra ? " marcada" : ""));
-    a.appendChild(el("div", "letra", letra));
+    var caixa = el("div", "letra");
+    caixa.appendChild(el("span", "", letra));
+    a.appendChild(caixa);
     var corpo = el("div", "", q.alternativas[k]);
     if (dada && letra === q.correta) corpo.appendChild(el("span", "nota", "RESPOSTA CORRETA"));
     else if (dada === letra) corpo.appendChild(el("span", "nota", "SUA RESPOSTA"));
