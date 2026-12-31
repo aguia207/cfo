@@ -500,15 +500,11 @@
       for (k = 0; k < q.alternativas.length; k++) alts.push(blocoAlternativa(q, k));
       paginas = paginar(caso.concat(alts), ajustarArea());
       if (paginas.length > 1 && caso.length) {
-        // Não coube em uma página: separa o caso das alternativas e mostra as abas.
-        var bCaso = botao("Caso", "", function () { irPagina(0); });
-        var bAlt = botao("Alternativas", "", function () { irPagina(inicioAlt); });
-        topo.appendChild(linha([{ no: bCaso }, { no: bAlt }]));
+        // Não coube em uma página: o caso vem primeiro, e as alternativas começam em página nova.
         var h = ajustarArea();
         var pCaso = paginar(caso, h);
         inicioAlt = pCaso.length;
         paginas = pCaso.concat(paginar(alts, h));
-        if (s.pag >= inicioAlt) bAlt.className = "preto"; else bCaso.className = "preto";
       }
     }
 
@@ -531,7 +527,7 @@
     function avancar() { irPagina(s.pag + 1); }
     function proxima() { irQuestao(s.i + 1); }
 
-    if (s.pag > 0) por("\u2039 Voltar", "", function () { irPagina(s.pag - 1); });
+    if (s.pag > 0) por(!s.resultado && inicioAlt && s.pag === inicioAlt ? "\u2039 Caso" : "\u2039 Voltar", "", function () { irPagina(s.pag - 1); });
     else if (s.resultado) por("Rever questão", "", function () { verResultado(false); });
     else if (s.i > 0) por("\u2039 Anterior", "", function () { irQuestao(s.i - 1); });
 
