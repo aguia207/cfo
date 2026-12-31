@@ -350,7 +350,7 @@
     salvar();
   }
 
-  function mostrar() { escolha = null; ir(telaQuestao); }
+  function mostrar() { escolha = null; paginasProntas = null; ir(telaQuestao); }
 
   function irQuestao(i) {
     if (i >= sessao.lista.length) { ir(telaFim); return; }
@@ -385,7 +385,7 @@
   }
 
   /* ---------- Divisão do texto em páginas ---------- */
-  // blocos: textos { texto, classe } podem ser cortados entre páginas; elementos { no } não.
+  // blocos: { texto, criar } podem ser cortados entre páginas; { no } (figuras, resultado) não.
   function paginar(blocos, altura) {
     var paginas = [], atual = [];
     miolo.innerHTML = "";
@@ -396,26 +396,30 @@
     function virar() { paginas.push(atual); atual = []; miolo.innerHTML = ""; }
 
     for (var b = 0; b < blocos.length; b++) {
-      if (blocos[b].no) {
-        por(blocos[b].no);
-        if (!cabe() && atual.length > 1) { tirar(blocos[b].no); virar(); por(blocos[b].no); }
+      var bloco = blocos[b];
+      if (bloco.no) {
+        por(bloco.no);
+        if (!cabe() && atual.length > 1) { tirar(bloco.no); virar(); por(bloco.no); }
         continue;
       }
-      var palavras = blocos[b].texto.split(" ");
+      var palavras = bloco.texto.split(" ");
       while (palavras.length) {
-        var p = el("p", blocos[b].classe, palavras.join(" "));
-        por(p);
+        var p = bloco.criar();
+        escrever(p.alvo, palavras);
+        por(p.no);
         if (cabe()) break;
+        // Alternativa: melhor passar inteira para a página seguinte do que cortar.
+        if (bloco.inteiro && atual.length > 1) { tirar(p.no); virar(); continue; }
         var min = 0, max = palavras.length - 1;
         while (min < max) {
           var meio = Math.ceil((min + max) / 2);
-          p.firstChild.nodeValue = palavras.slice(0, meio).join(" ");
+          escrever(p.alvo, palavras.slice(0, meio));
           if (cabe()) min = meio; else max = meio - 1;
         }
         // Não deixa só um pedacinho do parágrafo no pé da página.
-        if (min < 8 && atual.length > 1) { tirar(p); virar(); continue; }
+        if (min < 8 && atual.length > 1) { tirar(p.no); virar(); continue; }
         if (min < 1) min = 1;
-        p.firstChild.nodeValue = palavras.slice(0, min).join(" ");
+        escrever(p.alvo, palavras.slice(0, min));
         palavras = palavras.slice(min);
         virar();
       }
@@ -425,36 +429,71 @@
     return paginas;
   }
 
+  // Uma palavra entre asteriscos (*assim*) aparece em negrito.
+  function escrever(alvo, palavras) {
+    var partes = palavras.join(" ").split("*");
+    alvo.innerHTML = "";
+    for (var i = 0; i < partes.length; i++) {
+      if (partes[i]) alvo.appendChild(i % 2 ? el("b", "", partes[i]) : document.createTextNode(partes[i]));
+    }
+  }
+
+  // Figura já com tamanho definido, para a conta das páginas não depender de ela ter carregado.
+  function blocoImagem(im, altura) {
+    var larg = Math.min(area.clientWidth - 20, im.largura), alt = larg * im.altura / im.largura;
+    if (alt > altura - 10) { larg = larg * (altura - 10) / alt; alt = altura - 10; }
+    var n = el("img", "figura");
+    n.src = im.arquivo;
+    n.alt = "Figura da questão";
+    n.style.width = Math.floor(larg) + "px";
+    n.style.height = Math.floor(alt) + "px";
+    return { no: n };
+  }
+
+  function blocoTexto(t, classe) {
+    return { texto: t, criar: function () { var p = el("p", classe || ""); return { no: p, alvo: p }; } };
+  }
+
   function paragrafos(texto, classe) {
     var partes = (texto || "").split("\n"), r = [];
     for (var i = 0; i < partes.length; i++) {
       var t = partes[i].replace(/\s+/g, " ").replace(/^ | $/g, "");
-      if (t) r.push({ texto: t, classe: classe || "" });
+      if (t) r.push(blocoTexto(t, classe));
     }
     return r;
   }
 
+  var paginasProntas = null; // páginas da questão aberta, para não refazer a conta a cada toque
+
   function blocoAlternativa(q, k) {
     var letra = LETRAS.charAt(k), dada = respostas[q.id];
-    var a = el("div", "alt" + ((dada || escolha) === letra ? " marcada" : ""));
-    var caixa = el("div", "letra");
-    caixa.appendChild(el("span", "", letra));
-    a.appendChild(caixa);
-    var corpo = el("div", "", q.alternativas[k]);
-    if (dada && letra === q.correta) corpo.appendChild(el("span", "nota", "RESPOSTA CORRETA"));
-    else if (dada === letra) corpo.appendChild(el("span", "nota", "SUA RESPOSTA"));
-    a.appendChild(corpo);
-    if (!dada) {
-      a.onclick = function () {
-        escolha = letra;
-        var todas = miolo.querySelectorAll(".alt");
-        for (var i = 0; i < todas.length; i++) todas[i].className = "alt";
-        a.className = "alt marcada";
-        var r = document.getElementById("responder");
-        if (r) { r.className = "preto"; r.firstChild.nodeValue = "Responder " + letra; }
-      };
+    function criar() {
+      var a = el("div", "alt" + ((dada || escolha) === letra ? " marcada" : ""));
+      a.letra = letra;
+      var caixa = el("div", "letra");
+      caixa.appendChild(el("span", "", letra));
+      a.appendChild(caixa);
+      var corpo = el("div"), alvo = el("span");
+      corpo.appendChild(alvo);
+      if (dada && letra === q.correta) corpo.appendChild(el("span", "nota", "RESPOSTA CORRETA"));
+      else if (dada === letra) corpo.appendChild(el("span", "nota", "SUA RESPOSTA"));
+      a.appendChild(corpo);
+      if (!dada) a.onclick = function () { marcar(letra); };
+      return { no: a, alvo: alvo };
     }
-    return { no: a };
+    return { texto: q.alternativas[k], criar: criar, inteiro: true };
+  }
+
+  function marcar(letra) {
+    escolha = letra;
+    var pags = paginasProntas.paginas;
+    for (var i = 0; i < pags.length; i++) {
+      for (var j = 0; j < pags[i].length; j++) {
+        if (pags[i][j].letra) pags[i][j].className = "alt" + (pags[i][j].letra === letra ? " marcada" : "");
+      }
+    }
+    var r = document.getElementById("responder");
+    if (r) { r.className = "preto"; r.firstChild.nodeValue = "Responder " + letra; }
   }
 
   function blocoVeredito(q) {
@@ -489,24 +528,13 @@
     // Reserva a altura do rodapé antes de medir o texto.
     rodape.appendChild(linha([{ no: botao("...", "", null) }]));
 
-    var paginas, inicioAlt = 0;
-    if (s.resultado) {
-      var blocos = [blocoVeredito(q)].concat(paragrafos(q.comentario));
-      if (q.assunto) blocos = blocos.concat(paragrafos("Assunto: " + q.assunto));
-      paginas = paginar(blocos, ajustarArea());
-    } else {
-      var caso = paragrafos(q.texto);
-      var alts = paragrafos(q.pergunta, "pergunta");
-      for (k = 0; k < q.alternativas.length; k++) alts.push(blocoAlternativa(q, k));
-      paginas = paginar(caso.concat(alts), ajustarArea());
-      if (paginas.length > 1 && caso.length) {
-        // Não coube em uma página: o caso vem primeiro, e as alternativas começam em página nova.
-        var h = ajustarArea();
-        var pCaso = paginar(caso, h);
-        inicioAlt = pCaso.length;
-        paginas = pCaso.concat(paginar(alts, h));
-      }
+    var altura = ajustarArea();
+    var chave = [q.id, s.resultado, respostas[q.id], dados.fonte, altura, area.clientWidth].join("|");
+    if (!paginasProntas || paginasProntas.chave !== chave) {
+      paginasProntas = montarPaginas(q, s.resultado, altura);
+      paginasProntas.chave = chave;
     }
+    var paginas = paginasProntas.paginas, inicioAlt = paginasProntas.inicioAlt;
 
     if (s.pag >= paginas.length) s.pag = paginas.length - 1;
     for (k = 0; k < paginas[s.pag].length; k++) miolo.appendChild(paginas[s.pag][k]);
@@ -515,6 +543,26 @@
 
     if (paginas.length > 1) numero.firstChild.nodeValue += " \u00B7 pág. " + (s.pag + 1) + "/" + paginas.length;
     montarRodape(q, paginas.length, inicioAlt);
+  }
+
+  function montarPaginas(q, resultado, altura) {
+    var k;
+    if (resultado) {
+      var blocos = [blocoVeredito(q)].concat(paragrafos(q.comentario));
+      if (q.assunto) blocos = blocos.concat(paragrafos("Assunto: " + q.assunto));
+      return { paginas: paginar(blocos, altura), inicioAlt: 0 };
+    }
+    var caso = paragrafos(q.texto), alts = paragrafos(q.pergunta, "pergunta");
+    for (k = 0; k < caso.length; k++) if (caso[k].texto === "[imagem]") caso[k] = blocoImagem(q.imagem, altura);
+    for (k = 0; k < q.alternativas.length; k++) alts.push(blocoAlternativa(q, k));
+    var paginas = paginar(caso.concat(alts), altura);
+    // Caso curto: se já cabe alternativa na primeira página, segue tudo junto.
+    var temAlt = false;
+    for (k = 0; k < paginas[0].length; k++) if (paginas[0][k].letra) temAlt = true;
+    if (temAlt || !caso.length) return { paginas: paginas, inicioAlt: 0 };
+    // Não coube em uma página: o caso vem primeiro, e as alternativas começam em página nova.
+    var pCaso = paginar(caso, altura);
+    return { paginas: pCaso.concat(paginar(alts, altura)), inicioAlt: pCaso.length };
   }
 
   function montarRodape(q, total, inicioAlt) {
@@ -535,6 +583,8 @@
       if (!ultima) por("Continuar \u203A", "", avancar);
       por("Próxima \u203A", "preto", proxima);
     } else if (s.pag < inicioAlt) {
+      // Texto longo: atalho para quem já leu.
+      if (s.pag < inicioAlt - 1 && inicioAlt > 2) por("Alternativas \u00BB", "", function () { irPagina(inicioAlt); });
       por(s.pag === inicioAlt - 1 ? "Alternativas \u203A" : "Continuar \u203A", "preto", avancar);
     } else {
       if (!ultima) por("Continuar \u203A", "", avancar);

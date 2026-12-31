@@ -78,3 +78,4 @@ h3 { font-size: 20px; padding: 8px 0 8px; }
 .alt.marcada > div.letra { background: #fff; color: #000; }
 .alt .letra span { display: inline-block; width: 1.5em; height: 1.5em; line-height: 1.5em; border-radius: 50%; }
 .alt.marcada .letra span { background: #000; color: #fff; }
+.figura { display: block; margin: 0 auto 10px; }
